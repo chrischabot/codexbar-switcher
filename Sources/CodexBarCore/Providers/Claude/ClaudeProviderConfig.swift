@@ -19,4 +19,18 @@ extension ProviderConfig {
     public var sanitizedClaudeSwapExecutablePath: String? {
         Self.clean(self.claudeSwapExecutablePath)
     }
+
+    public var claudeDesktopSwitchEnabled: Bool? {
+        get { self.extensionValue(forKey: "claudeDesktopSwitchEnabled") }
+        set { self.setExtensionValue(newValue, forKey: "claudeDesktopSwitchEnabled") }
+    }
+
+    public var claudeDesktopSwitchExecutablePath: String? {
+        get { self.extensionValue(forKey: "claudeDesktopSwitchExecutablePath") }
+        set { self.setExtensionValue(newValue, forKey: "claudeDesktopSwitchExecutablePath") }
+    }
+
+    public var sanitizedClaudeDesktopSwitchExecutablePath: String? {
+        Self.clean(self.claudeDesktopSwitchExecutablePath)
+    }
 }

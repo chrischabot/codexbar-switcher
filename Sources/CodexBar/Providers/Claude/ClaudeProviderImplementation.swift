@@ -29,6 +29,8 @@ struct ClaudeProviderImplementation: ProviderImplementation {
         _ = settings.claudeSwapEnabled
         _ = settings.claudeSwapShowSingleAccount
         _ = settings.claudeSwapExecutablePath
+        _ = settings.claudeDesktopSwitchEnabled
+        _ = settings.claudeDesktopSwitchExecutablePath
     }
 
     @MainActor
@@ -91,6 +93,9 @@ struct ClaudeProviderImplementation: ProviderImplementation {
         let claudeSwapShowSingleAccountBinding = Binding(
             get: { context.settings.claudeSwapShowSingleAccount },
             set: { context.settings.claudeSwapShowSingleAccount = $0 })
+        let claudeDesktopSwitchBinding = Binding(
+            get: { context.settings.claudeDesktopSwitchEnabled },
+            set: { context.settings.claudeDesktopSwitchEnabled = $0 })
 
         return [
             ProviderSettingsToggleDescriptor(
@@ -167,6 +172,19 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 title: "Show account card when only one account is available",
                 subtitle: "Prefer claude-swap over the ambient Claude account presentation.",
                 binding: claudeSwapShowSingleAccountBinding,
+                statusText: nil,
+                actions: [],
+                isVisible: { context.settings.claudeSwapEnabled },
+                isEnabled: nil,
+                onChange: nil,
+                onAppDidBecomeActive: nil,
+                onAppearWhenEnabled: nil),
+            ProviderSettingsToggleDescriptor(
+                id: "claude-desktop-switch",
+                title: "Switch Claude Desktop with Claude Code",
+                subtitle: "Uses ai-usagebar's rollback-safe Desktop account transaction. Claude quits, switches its " +
+                    "credential and browser state, merges local history, then reopens.",
+                binding: claudeDesktopSwitchBinding,
                 statusText: nil,
                 actions: [],
                 isVisible: { context.settings.claudeSwapEnabled },
@@ -309,6 +327,16 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                 binding: context.stringBinding(\.claudeSwapExecutablePath),
                 actions: [],
                 isVisible: { context.settings.claudeSwapEnabled },
+                onActivate: nil),
+            ProviderSettingsFieldDescriptor(
+                id: "claude-desktop-switch-executable-path",
+                title: "ai-usagebar executable",
+                subtitle: "Path to ai-usagebar, used only for Claude Desktop status and rollback-safe switching.",
+                kind: .plain,
+                placeholder: "~/.cargo/bin/ai-usagebar",
+                binding: context.stringBinding(\.claudeDesktopSwitchExecutablePath),
+                actions: [],
+                isVisible: { context.settings.claudeSwapEnabled && context.settings.claudeDesktopSwitchEnabled },
                 onActivate: nil),
         ]
     }

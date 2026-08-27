@@ -125,6 +125,10 @@ extension UsageStore {
         }
 
         let executablePath = self.settings.claudeSwapExecutablePath
+        let desktopSwitchEnabled = self.settings.claudeDesktopSwitchEnabled
+        let desktopSwitchExecutablePath = self.settings.claudeDesktopSwitchExecutablePath
+        let desktopTargetDisplayLabel = account.displayLabel
+        let desktopTargetEmail = account.accountEmail
         self.claudeSwapTransientState.switchingAccountID = accountID
         self.claudeSwapTransientState.lastError = nil
         self.claudeSwapTransientState.lastErrorAccountID = nil
@@ -133,12 +137,46 @@ extension UsageStore {
         self.claudeSwapTransientState.task = Task { @MainActor [weak self] in
             var switchError: String?
             do {
-                _ = try await ClaudeSwapAccountReader.switchAccount(
-                    executablePath: executablePath,
-                    accountNumber: accountNumber)
+                var desktopRollbackLabel: String?
+                var didSwitchDesktop = false
+
+                if desktopSwitchEnabled {
+                    let status = try await ClaudeDesktopAccountHelper.readStatus(
+                        executablePath: desktopSwitchExecutablePath)
+                    let target = try status.targetProfile(
+                        displayLabel: desktopTargetDisplayLabel,
+                        email: desktopTargetEmail)
+                    guard let activeLabel = status.activeLabel else {
+                        throw ClaudeDesktopAccountHelperError.noActiveProfile
+                    }
+                    desktopRollbackLabel = activeLabel
+                    if activeLabel.caseInsensitiveCompare(target.label) != .orderedSame {
+                        try await ClaudeDesktopAccountHelper.switchDesktopAccount(
+                            executablePath: desktopSwitchExecutablePath,
+                            label: target.label)
+                        didSwitchDesktop = true
+                    }
+                }
+
+                do {
+                    _ = try await ClaudeSwapAccountReader.switchAccount(
+                        executablePath: executablePath,
+                        accountNumber: accountNumber)
+                } catch {
+                    guard didSwitchDesktop, let desktopRollbackLabel else { throw error }
+                    do {
+                        try await ClaudeDesktopAccountHelper.switchDesktopAccount(
+                            executablePath: desktopSwitchExecutablePath,
+                            label: desktopRollbackLabel)
+                    } catch let rollbackError {
+                        throw ClaudeDesktopAccountHelperError.cliSwitchFailedAndDesktopRollbackFailed(
+                            switchMessage: Self.claudeSwapErrorMessage(error),
+                            rollbackMessage: Self.claudeSwapErrorMessage(rollbackError))
+                    }
+                    throw error
+                }
             } catch {
-                switchError = (error as? LocalizedError)?.errorDescription
-                    ?? error.localizedDescription
+                switchError = Self.claudeSwapErrorMessage(error)
             }
 
             guard let self else { return }
@@ -147,7 +185,10 @@ extension UsageStore {
                 // the provider snapshot and the adapter's active-row marker.
                 await self.refreshProvider(.claude)
             }
-            let configurationIsCurrent = self.isCurrentClaudeSwapConfiguration(executablePath: executablePath)
+            let configurationIsCurrent = self.isCurrentClaudeSwapConfiguration(
+                executablePath: executablePath,
+                desktopSwitchEnabled: desktopSwitchEnabled,
+                desktopSwitchExecutablePath: desktopSwitchExecutablePath)
             self.claudeSwapTransientState.task = nil
             self.claudeSwapTransientState.switchingAccountID = nil
             if configurationIsCurrent {
@@ -179,5 +220,19 @@ extension UsageStore {
     private func isCurrentClaudeSwapConfiguration(executablePath: String) -> Bool {
         self.isEnabled(.claude) && self.settings.claudeSwapEnabled &&
             self.settings.claudeSwapExecutablePath == executablePath
+    }
+
+    private func isCurrentClaudeSwapConfiguration(
+        executablePath: String,
+        desktopSwitchEnabled: Bool,
+        desktopSwitchExecutablePath: String) -> Bool
+    {
+        self.isCurrentClaudeSwapConfiguration(executablePath: executablePath) &&
+            self.settings.claudeDesktopSwitchEnabled == desktopSwitchEnabled &&
+            self.settings.claudeDesktopSwitchExecutablePath == desktopSwitchExecutablePath
+    }
+
+    private static func claudeSwapErrorMessage(_ error: any Error) -> String {
+        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
 }

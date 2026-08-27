@@ -92,6 +92,34 @@ extension SettingsStore {
                 value: newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "cleared" : "set")
         }
     }
+
+    var claudeDesktopSwitchEnabled: Bool {
+        get { self.configSnapshot.providerConfig(for: .claude)?.claudeDesktopSwitchEnabled ?? false }
+        set {
+            self.updateProviderConfig(provider: .claude) { entry in
+                entry.claudeDesktopSwitchEnabled = newValue
+            }
+            self.logProviderModeChange(
+                provider: .claude,
+                field: "claudeDesktopSwitchEnabled",
+                value: String(newValue))
+        }
+    }
+
+    var claudeDesktopSwitchExecutablePath: String {
+        get {
+            self.configSnapshot.providerConfig(for: .claude)?.sanitizedClaudeDesktopSwitchExecutablePath ?? ""
+        }
+        set {
+            self.updateProviderConfig(provider: .claude) { entry in
+                entry.claudeDesktopSwitchExecutablePath = self.normalizedConfigValue(newValue)
+            }
+            self.logProviderModeChange(
+                provider: .claude,
+                field: "claudeDesktopSwitchExecutablePath",
+                value: newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "cleared" : "set")
+        }
+    }
 }
 
 extension SettingsStore {

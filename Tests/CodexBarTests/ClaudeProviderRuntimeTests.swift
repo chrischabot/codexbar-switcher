@@ -146,6 +146,78 @@ struct ClaudeProviderRuntimeTests {
     }
 
     @Test
+    func `desktop integration switches target before claude code`() async throws {
+        let (settings, store) = self.makeStore()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("claude-combined-switch-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let eventLog = directory.appendingPathComponent("events.txt")
+        let desktopExecutable = try self.makeDesktopSwitchExecutable(eventLog: eventLog)
+        let cswapExecutable = try self.makeSwitchExecutable(marker: directory.appendingPathComponent("cswap.txt"))
+        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
+        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
+        settings.claudeSwapExecutablePath = cswapExecutable
+        settings.claudeSwapEnabled = true
+        settings.claudeDesktopSwitchExecutablePath = desktopExecutable
+        settings.claudeDesktopSwitchEnabled = true
+        let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
+        store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
+            id: accountID,
+            provider: .claude,
+            displayLabel: "work",
+            accountEmail: "work@example.com",
+            isActive: false,
+            canActivate: true,
+            snapshot: nil,
+            error: nil,
+            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)]
+        store._test_providerRefreshOverride = { _ in }
+        defer { store._test_providerRefreshOverride = nil }
+
+        store.switchClaudeSwapAccount(accountID)
+        await store.claudeSwapTransientState.task?.value
+
+        #expect(try String(contentsOf: eventLog, encoding: .utf8) == "status\nswitch:work\n")
+        #expect(store.claudeSwapTransientState.lastError == nil)
+    }
+
+    @Test
+    func `claude code failure rolls desktop back to prior profile`() async throws {
+        let (settings, store) = self.makeStore()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("claude-combined-rollback-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let eventLog = directory.appendingPathComponent("events.txt")
+        let desktopExecutable = try self.makeDesktopSwitchExecutable(eventLog: eventLog)
+        let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
+        settings.setProviderEnabled(provider: .claude, metadata: metadata, enabled: true)
+        settings.claudeSwapExecutablePath = try self.makeFailedSwitchExecutable()
+        settings.claudeSwapEnabled = true
+        settings.claudeDesktopSwitchExecutablePath = desktopExecutable
+        settings.claudeDesktopSwitchEnabled = true
+        let accountID = ProviderAccountIdentity(source: ClaudeSwapAccountProjection.sourceName, opaqueID: "2")
+        store.claudeSwapAccountSnapshots = [ProviderAccountUsageSnapshot(
+            id: accountID,
+            provider: .claude,
+            displayLabel: "work",
+            accountEmail: "work@example.com",
+            isActive: false,
+            canActivate: true,
+            snapshot: nil,
+            error: nil,
+            sourceLabel: ClaudeSwapAccountProjection.sourceLabel)]
+        store._test_providerRefreshOverride = { _ in }
+        defer { store._test_providerRefreshOverride = nil }
+
+        store.switchClaudeSwapAccount(accountID)
+        await store.claudeSwapTransientState.task?.value
+
+        #expect(try String(contentsOf: eventLog, encoding: .utf8) == "status\nswitch:work\nswitch:personal\n")
+        #expect(store.claudeSwapTransientState.lastError?.contains("credentials missing") == true)
+        #expect(store.claudeSwapTransientState.lastErrorAccountID == accountID)
+    }
+
+    @Test
     func `non actionable account cannot start credential transaction`() throws {
         let (settings, store) = self.makeStore()
         let metadata = try #require(ProviderRegistry.shared.metadata[.claude])
@@ -398,6 +470,31 @@ struct ClaudeProviderRuntimeTests {
         #!/bin/sh
         echo '{"schemaVersion":1,"error":{"type":"SwitchError","message":"credentials missing"}}'
         exit 1
+        """
+        try script.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url.path
+    }
+
+    private func makeDesktopSwitchExecutable(eventLog: URL) throws -> String {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("claude-desktop-switch-runtime-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("ai-usagebar")
+        let script = """
+        #!/bin/sh
+        if [ "$1" = "account" ] && [ "$2" = "status" ]; then
+          printf '%s\n' 'status' >> '\(eventLog.path)'
+          printf '%s\n' '{"desktop":{"active_label":"personal","profiles":['
+          printf '%s\n' '{"label":"personal","email":"personal@example.com","has_credentials":true,"has_desktop_state":true},'
+          printf '%s\n' '{"label":"work","email":"work@example.com","has_credentials":true,"has_desktop_state":true}]}}'
+          exit 0
+        fi
+        if [ "$1" = "account" ] && [ "$2" = "switch" ]; then
+          printf 'switch:%s\n' "$3" >> '\(eventLog.path)'
+          exit 0
+        fi
+        exit 9
         """
         try script.write(to: url, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)

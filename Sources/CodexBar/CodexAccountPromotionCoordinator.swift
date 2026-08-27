@@ -10,6 +10,7 @@ struct CodexSystemAccountPromotionUserFacingError: Error, Equatable {
 @Observable
 final class CodexAccountPromotionCoordinator {
     let service: CodexAccountPromotionService
+    private let desktopAppController: any CodexDesktopApplicationControlling
     weak var managedAccountCoordinator: ManagedCodexAccountCoordinator?
     private(set) var isAuthenticatingLiveAccount = false
     private(set) var isPromotingSystemAccount = false
@@ -17,9 +18,11 @@ final class CodexAccountPromotionCoordinator {
 
     init(
         service: CodexAccountPromotionService,
+        desktopAppController: any CodexDesktopApplicationControlling = CodexDesktopApplicationController(),
         managedAccountCoordinator: ManagedCodexAccountCoordinator? = nil)
     {
         self.service = service
+        self.desktopAppController = desktopAppController
         self.managedAccountCoordinator = managedAccountCoordinator
     }
 
@@ -47,14 +50,37 @@ final class CodexAccountPromotionCoordinator {
         self.isPromotingSystemAccount = true
         defer { self.isPromotingSystemAccount = false }
 
+        let shouldRelaunch: Bool
         do {
-            let result = try await self.service.promoteManagedAccount(id: managedAccountID)
-            return .success(result)
+            shouldRelaunch = try await self.desktopAppController.quitIfRunning()
         } catch {
-            let mapped = Self.mapUserFacingError(error)
+            let mapped = Self.desktopQuitError(error)
             self.userFacingError = mapped
             return .failure(mapped)
         }
+
+        let promotionResult: CodexAccountPromotionResult
+        do {
+            promotionResult = try await self.service.promoteManagedAccount(id: managedAccountID)
+        } catch {
+            let mapped = Self.mapUserFacingError(error)
+            let finalError = await self.relaunchAfterFailureIfNeeded(
+                shouldRelaunch: shouldRelaunch,
+                original: mapped)
+            self.userFacingError = finalError
+            return .failure(finalError)
+        }
+
+        if shouldRelaunch {
+            do {
+                try await self.desktopAppController.relaunch()
+            } catch {
+                let mapped = Self.desktopRelaunchErrorAfterSuccessfulPromotion(error)
+                self.userFacingError = mapped
+                return .failure(mapped)
+            }
+        }
+        return .success(promotionResult)
     }
 
     func clearError() {
@@ -75,6 +101,39 @@ final class CodexAccountPromotionCoordinator {
         CodexSystemAccountPromotionUserFacingError(
             title: L("Could not switch system account"),
             message: L("Finish the current managed account change before switching the system account."))
+    }
+
+    private func relaunchAfterFailureIfNeeded(
+        shouldRelaunch: Bool,
+        original: CodexSystemAccountPromotionUserFacingError) async
+        -> CodexSystemAccountPromotionUserFacingError
+    {
+        guard shouldRelaunch else { return original }
+        do {
+            try await self.desktopAppController.relaunch()
+            return original
+        } catch {
+            return CodexSystemAccountPromotionUserFacingError(
+                title: original.title,
+                message: "\(original.message) " +
+                    "The previous Codex account remains selected, but the desktop app could not be reopened: " +
+                    error.localizedDescription)
+        }
+    }
+
+    private static func desktopQuitError(_ error: Error) -> CodexSystemAccountPromotionUserFacingError {
+        CodexSystemAccountPromotionUserFacingError(
+            title: L("Could not switch system account"),
+            message: error.localizedDescription)
+    }
+
+    private static func desktopRelaunchErrorAfterSuccessfulPromotion(_ error: Error)
+        -> CodexSystemAccountPromotionUserFacingError
+    {
+        CodexSystemAccountPromotionUserFacingError(
+            title: L("Account switched; Codex could not reopen"),
+            message: L("The system account was switched successfully. Reopen the Codex desktop app manually. ") +
+                error.localizedDescription)
     }
 
     static func mapUserFacingError(_ error: Error) -> CodexSystemAccountPromotionUserFacingError {

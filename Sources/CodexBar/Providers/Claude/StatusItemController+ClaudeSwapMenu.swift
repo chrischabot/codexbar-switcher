@@ -89,7 +89,22 @@ extension StatusItemController {
         return { [weak self, weak menu] in
             guard let self else { return }
             self.advanceMenuInteraction(for: menu)
+            guard self.confirmClaudeDesktopAccountSwitchIfNeeded() else { return }
             self.store.switchClaudeSwapAccount(accountID)
         }
+    }
+
+    private func confirmClaudeDesktopAccountSwitchIfNeeded() -> Bool {
+        guard self.settings.claudeDesktopSwitchEnabled else { return true }
+        let alert = NSAlert()
+        alert.messageText = L("Switch Claude Code and Claude Desktop?")
+        alert.informativeText = L(
+            "Claude Desktop will quit while its saved account state is switched, local history is merged, " +
+                "and the app is reopened. If Claude Code cannot switch, CodexBar will restore the previous " +
+                "Desktop account.")
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: L("Switch Account"))
+        alert.addButton(withTitle: L("Cancel"))
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }

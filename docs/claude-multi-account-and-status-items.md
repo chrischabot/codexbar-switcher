@@ -10,6 +10,9 @@ read_when:
 
 Status: **Phase 1 account display implemented; Phase 2 explicit account activation accepted.**
 
+This document records the upstream credential boundary. The personal fork adds an opt-in, rollback-safe Claude
+Desktop transaction described in [Desktop account switching](desktop-account-switching.md).
+
 Related: [#1756](https://github.com/steipete/CodexBar/issues/1756),
 [#1268](https://github.com/steipete/CodexBar/issues/1268), and the bounded Claude sign-in repair in
 [#1811](https://github.com/steipete/CodexBar/pull/1811).

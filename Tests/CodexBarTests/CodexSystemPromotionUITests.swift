@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct CodexSystemPromotionUITests {
     @Test
-    func `promotion coordinator promotes immediately`() async throws {
+    func `promotion coordinator quits and reopens the desktop app around promotion`() async throws {
         let container = try CodexAccountPromotionTestContainer(
             suiteName: "CodexSystemPromotionUITests-coordinator-immediate")
         defer { container.tearDown() }
@@ -21,7 +21,10 @@ struct CodexSystemPromotionUITests {
         let managedVisibleAccountID = try #require(container.settings.codexVisibleAccountProjection.visibleAccounts
             .first(where: { $0.storedAccountID == target.id })?
             .id)
-        let coordinator = CodexAccountPromotionCoordinator(service: container.makeService())
+        let desktopApp = CodexDesktopApplicationRecorder(quitResult: true)
+        let coordinator = CodexAccountPromotionCoordinator(
+            service: container.makeService(),
+            desktopAppController: desktopApp)
 
         let result = await coordinator.promote(managedAccountID: target.id)
 
@@ -38,6 +41,59 @@ struct CodexSystemPromotionUITests {
         #expect(container.settings.codexActiveSource == .liveSystem)
         #expect(container.settings.codexVisibleAccountProjection.liveVisibleAccountID == managedVisibleAccountID)
         #expect(coordinator.userFacingError == nil)
+        #expect(desktopApp.events == [.quit, .relaunch])
+    }
+
+    @Test
+    func `promotion coordinator reopens the desktop app when promotion fails`() async throws {
+        let container = try CodexAccountPromotionTestContainer(
+            suiteName: "CodexSystemPromotionUITests-coordinator-failure-relaunch")
+        defer { container.tearDown() }
+
+        let target = try container.createManagedAccount(
+            persistedEmail: "managed@example.com",
+            authAccountID: "acct-managed")
+        try FileManager.default.removeItem(
+            at: URL(fileURLWithPath: target.managedHomePath).appendingPathComponent("auth.json"))
+        try container.persistAccounts([target])
+        _ = try container.writeLiveOAuthAuthFile(email: "live@example.com", accountID: "acct-live")
+
+        let desktopApp = CodexDesktopApplicationRecorder(quitResult: true)
+        let coordinator = CodexAccountPromotionCoordinator(
+            service: container.makeService(),
+            desktopAppController: desktopApp)
+
+        let result = await coordinator.promote(managedAccountID: target.id)
+
+        guard case let .failure(error) = result else {
+            Issue.record("Expected promotion to fail without target auth")
+            return
+        }
+        #expect(error
+            .message == "CodexBar could not find saved auth for that account. Re-authenticate it and try again.")
+        #expect(desktopApp.events == [.quit, .relaunch])
+    }
+
+    @Test
+    func `promotion coordinator does not relaunch a desktop app that was not running`() async throws {
+        let container = try CodexAccountPromotionTestContainer(
+            suiteName: "CodexSystemPromotionUITests-coordinator-app-not-running")
+        defer { container.tearDown() }
+
+        let target = try container.createManagedAccount(
+            persistedEmail: "managed@example.com",
+            authAccountID: "acct-managed")
+        try container.persistAccounts([target])
+        _ = try container.writeLiveOAuthAuthFile(email: "live@example.com", accountID: "acct-live")
+
+        let desktopApp = CodexDesktopApplicationRecorder(quitResult: false)
+        let coordinator = CodexAccountPromotionCoordinator(
+            service: container.makeService(),
+            desktopAppController: desktopApp)
+
+        _ = await coordinator.promote(managedAccountID: target.id)
+
+        #expect(desktopApp.events == [.quit])
     }
 
     @Test
@@ -53,7 +109,9 @@ struct CodexSystemPromotionUITests {
         _ = try container.writeLiveOAuthAuthFile(email: "live@example.com", accountID: "acct-live")
         container.settings.codexActiveSource = .managedAccount(id: target.id)
 
-        let coordinator = CodexAccountPromotionCoordinator(service: container.makeService())
+        let coordinator = CodexAccountPromotionCoordinator(
+            service: container.makeService(),
+            desktopAppController: CodexDesktopApplicationRecorder(quitResult: false))
         coordinator.setLiveReauthenticationInProgress(true)
 
         let result = await coordinator.promote(managedAccountID: target.id)
@@ -149,5 +207,29 @@ struct CodexSystemPromotionUITests {
             }
 
         #expect(!hasSystemAccountSubmenu)
+    }
+}
+
+@MainActor
+private final class CodexDesktopApplicationRecorder: CodexDesktopApplicationControlling {
+    enum Event: Equatable {
+        case quit
+        case relaunch
+    }
+
+    private let quitResult: Bool
+    private(set) var events: [Event] = []
+
+    init(quitResult: Bool) {
+        self.quitResult = quitResult
+    }
+
+    func quitIfRunning() async throws -> Bool {
+        self.events.append(.quit)
+        return self.quitResult
+    }
+
+    func relaunch() async throws {
+        self.events.append(.relaunch)
     }
 }
