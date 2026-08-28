@@ -237,6 +237,14 @@ fi
 ENTITLEMENTS_DIR="$ROOT/.build/entitlements"
 APP_ENTITLEMENTS="${ENTITLEMENTS_DIR}/CodexBar.entitlements"
 WIDGET_ENTITLEMENTS="${ENTITLEMENTS_DIR}/CodexBarWidget.entitlements"
+ENTITLEMENT_MODE="${CODEXBAR_SIGN_ENTITLEMENTS:-1}"
+case "$ENTITLEMENT_MODE" in
+  0|1) ;;
+  *)
+    echo "ERROR: CODEXBAR_SIGN_ENTITLEMENTS must be 0 or 1." >&2
+    exit 1
+    ;;
+esac
 mkdir -p "$ENTITLEMENTS_DIR"
 if [[ "$ALLOW_LLDB" == "1" && "$LOWER_CONF" != "debug" ]]; then
   echo "ERROR: CODEXBAR_ALLOW_LLDB requires debug configuration" >&2
@@ -248,7 +256,8 @@ fi
 PROVISIONING_PROFILE_SOURCE="$ROOT/Scripts/profiles/CodexBar-DeveloperID.provisionprofile"
 EMBED_PROVISIONING_PROFILE=0
 ICLOUD_ENTITLEMENT_KEYS=""
-if [[ "$SIGNING_MODE" == "identity" && "$LOWER_CONF" == "release" && "$BUNDLE_ID" == "com.steipete.codexbar" ]]; then
+if [[ "$SIGNING_MODE" == "identity" && "$LOWER_CONF" == "release" && \
+  "$BUNDLE_ID" == "com.steipete.codexbar" && "$ENTITLEMENT_MODE" == "1" ]]; then
   if [[ ! -f "$PROVISIONING_PROFILE_SOURCE" ]]; then
     echo "ERROR: Missing $PROVISIONING_PROFILE_SOURCE (required for iCloud entitlements in release builds)" >&2
     exit 1
@@ -300,6 +309,14 @@ cat > "$WIDGET_ENTITLEMENTS" <<PLIST
 </dict>
 </plist>
 PLIST
+APP_ENTITLEMENT_ARGS=()
+WIDGET_ENTITLEMENT_ARGS=()
+if [[ "$ENTITLEMENT_MODE" == "1" ]]; then
+  APP_ENTITLEMENT_ARGS=(--entitlements "$APP_ENTITLEMENTS")
+  WIDGET_ENTITLEMENT_ARGS=(--entitlements "$WIDGET_ENTITLEMENTS")
+elif [[ "$SIGNING_MODE" == "identity" ]]; then
+  echo "Packaging without upstream restricted entitlements"
+fi
 BUILD_TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 GIT_COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 
@@ -601,10 +618,10 @@ fi
 # Sign widget extension if present
 if [[ -d "${APP}/Contents/PlugIns/CodexBarWidget.appex" ]]; then
   codesign "${CODESIGN_ARGS[@]}" \
-    --entitlements "$WIDGET_ENTITLEMENTS" \
+    "${WIDGET_ENTITLEMENT_ARGS[@]}" \
     "$APP/Contents/PlugIns/CodexBarWidget.appex/Contents/MacOS/CodexBarWidget"
   codesign "${CODESIGN_ARGS[@]}" \
-    --entitlements "$WIDGET_ENTITLEMENTS" \
+    "${WIDGET_ENTITLEMENT_ARGS[@]}" \
     "$APP/Contents/PlugIns/CodexBarWidget.appex"
 fi
 
@@ -616,7 +633,7 @@ fi
 
 # Finally sign the app bundle itself
 codesign "${CODESIGN_ARGS[@]}" \
-  --entitlements "$APP_ENTITLEMENTS" \
+  "${APP_ENTITLEMENT_ARGS[@]}" \
   "$APP"
 
 rm -rf "$APP_FINAL"

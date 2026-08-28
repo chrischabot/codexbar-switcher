@@ -53,6 +53,23 @@ ENTITLEMENTS_DIR="$ROOT/.build/entitlements"
 APP_ENTITLEMENTS="${ENTITLEMENTS_DIR}/CodexBar.entitlements"
 WIDGET_ENTITLEMENTS="${ENTITLEMENTS_DIR}/CodexBarWidget.entitlements"
 
+ENTITLEMENT_MODE="${CODEXBAR_SIGN_ENTITLEMENTS:-1}"
+APP_ENTITLEMENT_ARGS=()
+WIDGET_ENTITLEMENT_ARGS=()
+case "$ENTITLEMENT_MODE" in
+  1)
+    APP_ENTITLEMENT_ARGS=(--entitlements "$APP_ENTITLEMENTS")
+    WIDGET_ENTITLEMENT_ARGS=(--entitlements "$WIDGET_ENTITLEMENTS")
+    ;;
+  0)
+    echo "Signing without upstream restricted entitlements"
+    ;;
+  *)
+    echo "CODEXBAR_SIGN_ENTITLEMENTS must be 0 or 1." >&2
+    exit 1
+    ;;
+esac
+
 echo "Signing with $APP_IDENTITY"
 if [[ -f "$APP_BUNDLE/Contents/Helpers/CodexBarCLI" ]]; then
   codesign --force --timestamp --options runtime --sign "$APP_IDENTITY" \
@@ -64,14 +81,14 @@ if [[ -f "$APP_BUNDLE/Contents/Helpers/CodexBarClaudeWatchdog" ]]; then
 fi
 if [[ -d "$APP_BUNDLE/Contents/PlugIns/CodexBarWidget.appex" ]]; then
   codesign --force --timestamp --options runtime --sign "$APP_IDENTITY" \
-    --entitlements "$WIDGET_ENTITLEMENTS" \
+    "${WIDGET_ENTITLEMENT_ARGS[@]}" \
     "$APP_BUNDLE/Contents/PlugIns/CodexBarWidget.appex/Contents/MacOS/CodexBarWidget"
   codesign --force --timestamp --options runtime --sign "$APP_IDENTITY" \
-    --entitlements "$WIDGET_ENTITLEMENTS" \
+    "${WIDGET_ENTITLEMENT_ARGS[@]}" \
     "$APP_BUNDLE/Contents/PlugIns/CodexBarWidget.appex"
 fi
 codesign --force --timestamp --options runtime --sign "$APP_IDENTITY" \
-  --entitlements "$APP_ENTITLEMENTS" \
+  "${APP_ENTITLEMENT_ARGS[@]}" \
   "$APP_BUNDLE"
 
 DITTO_BIN=${DITTO_BIN:-/usr/bin/ditto}
