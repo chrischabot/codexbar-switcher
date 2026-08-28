@@ -120,6 +120,33 @@ struct ClaudeSwapAccountReaderTests {
     }
 
     @Test
+    func `adds current account with a fixed alias argument`() async throws {
+        let path = try self.makeFakeExecutable("""
+        [ "$1" = "add" ] || exit 2
+        [ "$2" = "--alias" ] || exit 2
+        [ "$3" = "Work Account" ] || exit 2
+        [ -z "$4" ] || exit 2
+        echo 'account added'
+        """)
+
+        try await ClaudeSwapAccountReader.addCurrentAccount(
+            executablePath: path,
+            alias: "  Work Account  ")
+    }
+
+    @Test
+    func `rejects an empty account alias before launching claude-swap`() async throws {
+        let marker = FileManager.default.temporaryDirectory
+            .appendingPathComponent("claude-swap-add-launched-\(UUID().uuidString)")
+        let path = try self.makeFakeExecutable("touch '\(marker.path)'")
+
+        await #expect(throws: ClaudeSwapAccountReaderError.accountAliasNotConfigured) {
+            try await ClaudeSwapAccountReader.addCurrentAccount(executablePath: path, alias: "   ")
+        }
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
+
+    @Test
     func `rejects switch result for another slot`() async throws {
         let path = try self.makeFakeExecutable("""
         echo '{"schemaVersion":1,"switched":true,"from":{"number":1},"to":{"number":8},"reason":"switched"}'

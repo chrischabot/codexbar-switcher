@@ -57,6 +57,10 @@ struct ClaudeWebRecoveryMenuTests {
     {
         let settings = self.makeSettings()
         settings.claudeUsageDataSource = source
+        if claudeSwapAccountCount > 0 {
+            settings.claudeSwapEnabled = true
+            settings.claudeSwapExecutablePath = "/path/to/cswap"
+        }
         if selectedSessionKey {
             settings.addTokenAccount(provider: .claude, label: "Session", token: "sk-ant-session-token")
         }
@@ -128,17 +132,44 @@ struct ClaudeWebRecoveryMenuTests {
     }
 
     @Test
-    func `swap account presentation disambiguates ambient Claude Code sign in`() {
+    func `swap account presentation offers another managed Claude account`() {
         let actions = self.actions(
             source: .auto,
             authenticatedAccountEmail: "claude@example.com",
             claudeSwapAccountCount: 2)
 
         #expect(actions.contains {
-            $0.0 == "Sign in with Claude Code..." && $0.1 == .switchAccount(.claude)
+            $0.0 == "Add Claude account..." && $0.1 == .addManagedProviderAccount(.claude)
         })
         #expect(!actions.contains { $0.0 == "Switch Account..." })
-        #expect(!actions.contains { $0.0 == "Add Account..." })
+        #expect(!actions.contains { $0.0 == "Sign in with Claude Code..." })
+    }
+
+    @Test
+    func `single visible swap account offers another managed Claude account`() {
+        let settings = self.makeSettings()
+        settings.claudeUsageDataSource = .auto
+        settings.claudeSwapEnabled = true
+        settings.claudeSwapShowSingleAccount = true
+        settings.claudeSwapExecutablePath = "/path/to/cswap"
+        let fetcher = UsageFetcher()
+        let store = UsageStore(fetcher: fetcher, browserDetection: BrowserDetection(cacheTTL: 0), settings: settings)
+        store.claudeSwapAccountSnapshots = Self.claudeSwapAccounts(count: 1)
+
+        let actions = MenuDescriptor.build(
+            provider: .claude,
+            store: store,
+            settings: settings,
+            account: fetcher.loadAccountInfo(),
+            updateReady: false)
+            .sections.flatMap(\.entries).compactMap { entry -> (String, MenuDescriptor.MenuAction)? in
+                guard case let .action(label, action) = entry else { return nil }
+                return (label, action)
+            }
+
+        #expect(actions.contains {
+            $0.0 == "Add Claude account..." && $0.1 == .addManagedProviderAccount(.claude)
+        })
     }
 
     @Test

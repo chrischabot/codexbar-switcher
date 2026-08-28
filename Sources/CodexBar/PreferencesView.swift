@@ -58,6 +58,7 @@ struct PreferencesView: View {
     let managedCodexAccountCoordinator: ManagedCodexAccountCoordinator
     let codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator
     let runProviderLoginFlow: @MainActor (UsageProvider) async -> Void
+    let runClaudeSwapAddFlow: @MainActor () async -> Void
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(SettingsPane.sidebarWidthDefaultsKey) private var sidebarWidth: Double = SettingsPane.sidebarWidth
 
@@ -75,7 +76,8 @@ struct PreferencesView: View {
         selection: PreferencesSelection,
         managedCodexAccountCoordinator: ManagedCodexAccountCoordinator = ManagedCodexAccountCoordinator(),
         codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator? = nil,
-        runProviderLoginFlow: @escaping @MainActor (UsageProvider) async -> Void = { _ in })
+        runProviderLoginFlow: @escaping @MainActor (UsageProvider) async -> Void = { _ in },
+        runClaudeSwapAddFlow: @escaping @MainActor () async -> Void = {})
     {
         self.settings = settings
         self.store = store
@@ -89,6 +91,7 @@ struct PreferencesView: View {
                 usageStore: store,
                 managedAccountCoordinator: managedCodexAccountCoordinator)
         self.runProviderLoginFlow = runProviderLoginFlow
+        self.runClaudeSwapAddFlow = runClaudeSwapAddFlow
     }
 
     var body: some View {
@@ -189,7 +192,8 @@ struct PreferencesView: View {
                     store: self.store,
                     managedCodexAccountCoordinator: self.managedCodexAccountCoordinator,
                     codexAccountPromotionCoordinator: self.codexAccountPromotionCoordinator,
-                    runProviderLoginFlow: self.runProviderLoginFlow)
+                    runProviderLoginFlow: self.runProviderLoginFlow,
+                    runClaudeSwapAddFlow: self.runClaudeSwapAddFlow)
                     .id(instanceID)
             }
         }

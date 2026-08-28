@@ -161,7 +161,17 @@ struct ClaudeProviderImplementation: ProviderImplementation {
                     "Credentials stay managed by claude-swap; CodexBar never reads them.",
                 binding: claudeSwapBinding,
                 statusText: { Self.claudeSwapStatusText(store: context.store, settings: context.settings) },
-                actions: [],
+                actions: [
+                    ProviderSettingsActionDescriptor(
+                        id: "claude-swap-add-account",
+                        title: L("Add Claude account..."),
+                        style: .bordered,
+                        isVisible: {
+                            !context.settings.claudeSwapExecutablePath
+                                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        },
+                        perform: context.runClaudeSwapAddFlow),
+                ],
                 isVisible: nil,
                 isEnabled: nil,
                 onChange: nil,
@@ -389,6 +399,11 @@ struct ClaudeProviderImplementation: ProviderImplementation {
         }
         if self.shouldOpenTerminalForOAuthError(store: context.store) {
             return ("Open Terminal", .openTerminal(command: "claude"))
+        }
+        if context.settings.claudeSwapEnabled,
+           !context.settings.claudeSwapExecutablePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            return (L("Add Claude account..."), .addManagedProviderAccount(.claude))
         }
         let swapOwnsAccountPresentation = ClaudeSwapMenuPrecedence.prefersClaudeSwap(
             provider: context.provider,

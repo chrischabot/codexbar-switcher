@@ -22,6 +22,7 @@ struct ProvidersPane: View {
     let codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator
     let codexAmbientLoginRunner: any CodexAmbientLoginRunning
     let runProviderLoginFlow: @MainActor (UsageProvider) async -> Void
+    let runClaudeSwapAddFlow: @MainActor () async -> Void
     @State private var expandedErrors: Set<UsageProvider> = []
     @State private var settingsStatusTextByID: [String: String] = [:]
     @State private var settingsLastAppActiveRunAtByID: [String: Date] = [:]
@@ -37,7 +38,8 @@ struct ProvidersPane: View {
         managedCodexAccountCoordinator: ManagedCodexAccountCoordinator = ManagedCodexAccountCoordinator(),
         codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator? = nil,
         codexAmbientLoginRunner: any CodexAmbientLoginRunning = DefaultCodexAmbientLoginRunner(),
-        runProviderLoginFlow: @escaping @MainActor (UsageProvider) async -> Void = { _ in })
+        runProviderLoginFlow: @escaping @MainActor (UsageProvider) async -> Void = { _ in },
+        runClaudeSwapAddFlow: @escaping @MainActor () async -> Void = {})
     {
         self.provider = provider
         self.settings = settings
@@ -50,6 +52,7 @@ struct ProvidersPane: View {
                 managedAccountCoordinator: managedCodexAccountCoordinator)
         self.codexAmbientLoginRunner = codexAmbientLoginRunner
         self.runProviderLoginFlow = runProviderLoginFlow
+        self.runClaudeSwapAddFlow = runClaudeSwapAddFlow
     }
 
     var body: some View {
@@ -520,7 +523,8 @@ struct ProvidersPane: View {
             },
             runLoginFlow: {
                 await self.runProviderLoginFlow(provider)
-            })
+            },
+            runClaudeSwapAddFlow: self.runClaudeSwapAddFlow)
     }
 
     func menuCardModel(for provider: UsageProvider) -> UsageMenuCardView.Model {

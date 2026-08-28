@@ -128,6 +128,8 @@ extension StatusItemController {
             "changelog"
         case .addCodexAccount:
             "addCodexAccount:\(self.codexAddAccountSubtitle() ?? "")"
+        case let .addManagedProviderAccount(provider):
+            "addManagedProviderAccount:\(provider.rawValue)"
         case let .requestCodexSystemPromotion(id):
             "requestCodexSystemPromotion:\(id)"
         case let .addProviderAccount(provider):

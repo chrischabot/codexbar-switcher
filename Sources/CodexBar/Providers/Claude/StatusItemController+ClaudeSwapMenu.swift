@@ -2,6 +2,82 @@ import AppKit
 import CodexBarCore
 
 extension StatusItemController {
+    @objc func addClaudeSwapAccountFromMenu(_ sender: NSMenuItem) {
+        Task { @MainActor [weak self] in
+            await self?.runClaudeSwapAddFlowFromSettings()
+        }
+    }
+
+    func runClaudeSwapAddFlowFromSettings() async {
+        guard self.loginTask == nil else {
+            self.loginLogger.info("Claude account add ignored: login already in-flight")
+            return
+        }
+        guard self.settings.claudeSwapEnabled,
+              !self.settings.claudeSwapExecutablePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else {
+            self.presentLoginAlert(
+                title: L("claude-swap is not configured"),
+                message: L("Enable claude-swap and set its executable path in Claude settings first."))
+            return
+        }
+        guard let alias = self.promptForClaudeSwapAccountAlias() else { return }
+
+        let executablePath = self.settings.claudeSwapExecutablePath
+        self.loginTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.activeLoginProvider = nil
+                self.loginTask = nil
+            }
+            self.activeLoginProvider = .claude
+            self.loginPhase = .requesting
+            self.loginLogger.info("Starting managed Claude account login")
+
+            guard await self.runClaudeLoginFlow() else { return }
+            do {
+                try await ClaudeSwapAccountReader.addCurrentAccount(
+                    executablePath: executablePath,
+                    alias: alias)
+                await ProviderInteractionContext.$current.withValue(.userInitiated) {
+                    await self.store.refreshProvider(.claude, allowDisabled: true)
+                }
+                self.loginLogger.info("Added Claude account to claude-swap", metadata: ["alias": alias])
+            } catch {
+                self.presentLoginAlert(
+                    title: L("Could not save Claude account"),
+                    message: String(
+                        format: L("Claude Code signed in, but claude-swap could not save the account:\n\n%@"),
+                        error.localizedDescription))
+            }
+        }
+        await self.loginTask?.value
+    }
+
+    private func promptForClaudeSwapAccountAlias() -> String? {
+        let suggestedAlias = self.store.claudeSwapAccountSnapshots.isEmpty ? L("Personal") : L("Work")
+        let field = NSTextField(string: suggestedAlias)
+        field.placeholderString = L("Personal or Work")
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+
+        let alert = NSAlert()
+        alert.messageText = L("Add Claude account")
+        alert.informativeText = L(
+            "Give this account a label. Next, Claude Code will open its browser login; after sign-in, " +
+                "CodexBar will save the account in claude-swap.")
+        alert.alertStyle = .informational
+        alert.accessoryView = field
+        alert.addButton(withTitle: L("Continue"))
+        alert.addButton(withTitle: L("Cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let alias = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !alias.isEmpty else {
+            self.presentLoginAlert(title: L("Label required"), message: L("Enter Personal, Work, or another label."))
+            return nil
+        }
+        return alias
+    }
+
     func addClaudeSwapMenuCards(
         to menu: NSMenu,
         captureMenu: NSMenu,

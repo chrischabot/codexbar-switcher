@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_NAME="CodexBar"
-APP_IDENTITY="Developer ID Application: Peter Steinberger (Y5PE65HELJ)"
+APP_IDENTITY="${APP_IDENTITY:-Developer ID Application: Peter Steinberger (Y5PE65HELJ)}"
 APP_BUNDLE="CodexBar.app"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 source "$ROOT/version.env"
@@ -24,22 +24,27 @@ ARCHES_VALUE=${ARCHES:-"arm64 x86_64"}
 ZIP_NAME=$(codexbar_app_zip_name "$MARKETING_VERSION" "$ARCHES_VALUE")
 DSYM_ZIP=$(codexbar_dsym_zip_name "$MARKETING_VERSION" "$ARCHES_VALUE")
 
-if [[ -z "${APP_STORE_CONNECT_API_KEY_P8:-}" || -z "${APP_STORE_CONNECT_KEY_ID:-}" || -z "${APP_STORE_CONNECT_ISSUER_ID:-}" ]]; then
-  echo "Missing APP_STORE_CONNECT_* env vars (API key, key id, issuer id)." >&2
-  exit 1
-fi
-
 NOTARIZATION_TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/codexbar-notarize.XXXXXX")
 chmod 700 "$NOTARIZATION_TEMP_DIR"
 API_KEY_PATH="$NOTARIZATION_TEMP_DIR/codexbar-api-key.p8"
 NOTARIZATION_ZIP="$NOTARIZATION_TEMP_DIR/${APP_NAME}Notarize.zip"
 trap 'rm -rf "$NOTARIZATION_TEMP_DIR"' EXIT
 
-(
-  umask 077
-  printf '%s' "$APP_STORE_CONNECT_API_KEY_P8" | sed 's/\\n/\n/g' > "$API_KEY_PATH"
-)
-chmod 600 "$API_KEY_PATH"
+NOTARY_ARGS=()
+if [[ -n "${CODEXBAR_NOTARY_KEYCHAIN_PROFILE:-}" ]]; then
+  NOTARY_ARGS=(--keychain-profile "$CODEXBAR_NOTARY_KEYCHAIN_PROFILE")
+else
+  if [[ -z "${APP_STORE_CONNECT_API_KEY_P8:-}" || -z "${APP_STORE_CONNECT_KEY_ID:-}" || -z "${APP_STORE_CONNECT_ISSUER_ID:-}" ]]; then
+    echo "Set CODEXBAR_NOTARY_KEYCHAIN_PROFILE or all APP_STORE_CONNECT_* variables." >&2
+    exit 1
+  fi
+  (
+    umask 077
+    printf '%s' "$APP_STORE_CONNECT_API_KEY_P8" | sed 's/\\n/\n/g' > "$API_KEY_PATH"
+  )
+  chmod 600 "$API_KEY_PATH"
+  NOTARY_ARGS=(--key "$API_KEY_PATH" --key-id "$APP_STORE_CONNECT_KEY_ID" --issuer "$APP_STORE_CONNECT_ISSUER_ID")
+fi
 
 ARCH_LIST=( ${ARCHES_VALUE} )
 ARCHES="${ARCHES_VALUE}" CODEXBAR_SIGNING=identity ./Scripts/package_app.sh release
@@ -74,9 +79,7 @@ DITTO_BIN=${DITTO_BIN:-/usr/bin/ditto}
 
 echo "Submitting for notarization"
 xcrun notarytool submit "$NOTARIZATION_ZIP" \
-  --key "$API_KEY_PATH" \
-  --key-id "$APP_STORE_CONNECT_KEY_ID" \
-  --issuer "$APP_STORE_CONNECT_ISSUER_ID" \
+  "${NOTARY_ARGS[@]}" \
   --wait
 
 echo "Stapling ticket"

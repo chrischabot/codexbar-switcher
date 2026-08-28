@@ -65,7 +65,8 @@ final class SettingsWindowController: NSWindowController {
         selection: PreferencesSelection,
         managedCodexAccountCoordinator: ManagedCodexAccountCoordinator,
         codexAccountPromotionCoordinator: CodexAccountPromotionCoordinator,
-        runProviderLoginFlow: @escaping @MainActor (UsageProvider) async -> Void)
+        runProviderLoginFlow: @escaping @MainActor (UsageProvider) async -> Void,
+        runClaudeSwapAddFlow: @escaping @MainActor () async -> Void)
     {
         self.init(selection: selection) {
             let rootView = PreferencesView(
@@ -76,7 +77,8 @@ final class SettingsWindowController: NSWindowController {
                 selection: selection,
                 managedCodexAccountCoordinator: managedCodexAccountCoordinator,
                 codexAccountPromotionCoordinator: codexAccountPromotionCoordinator,
-                runProviderLoginFlow: runProviderLoginFlow)
+                runProviderLoginFlow: runProviderLoginFlow,
+                runClaudeSwapAddFlow: runClaudeSwapAddFlow)
             let hostingController = NSHostingController(rootView: rootView)
             let window = NSWindow(
                 contentRect: NSRect(

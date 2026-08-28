@@ -26,6 +26,7 @@ struct ProviderSettingsContext {
 
     let requestConfirmation: (ProviderSettingsConfirmation) -> Void
     let runLoginFlow: () async -> Void
+    let runClaudeSwapAddFlow: () async -> Void
 
     func providerConfigBinding(_ field: ProviderConfigStringField) -> Binding<String> {
         self.settings.providerConfigBinding(provider: self.provider, field: field)
@@ -46,7 +47,8 @@ struct ProviderSettingsContext {
         lastAppActiveRunAt: @escaping (String) -> Date?,
         setLastAppActiveRunAt: @escaping (String, Date?) -> Void,
         requestConfirmation: @escaping (ProviderSettingsConfirmation) -> Void,
-        runLoginFlow: @escaping () async -> Void = {})
+        runLoginFlow: @escaping () async -> Void = {},
+        runClaudeSwapAddFlow: @escaping () async -> Void = {})
     {
         self.provider = provider
         self.settings = settings
@@ -59,6 +61,7 @@ struct ProviderSettingsContext {
         self.setLastAppActiveRunAt = setLastAppActiveRunAt
         self.requestConfirmation = requestConfirmation
         self.runLoginFlow = runLoginFlow
+        self.runClaudeSwapAddFlow = runClaudeSwapAddFlow
     }
 }
 

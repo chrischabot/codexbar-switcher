@@ -1,13 +1,16 @@
 import Foundation
 
-public enum ClaudeSwapAccountReaderError: LocalizedError, Sendable {
+public enum ClaudeSwapAccountReaderError: LocalizedError, Sendable, Equatable {
     case executablePathNotConfigured
+    case accountAliasNotConfigured
     case outputTooLarge(byteCount: Int)
 
     public var errorDescription: String? {
         switch self {
         case .executablePathNotConfigured:
             "No claude-swap executable path is configured."
+        case .accountAliasNotConfigured:
+            "Enter a label for the Claude account."
         case let .outputTooLarge(byteCount):
             "claude-swap produced \(byteCount) bytes of output; refusing to parse more than " +
                 "\(ClaudeSwapAccountReader.maxOutputBytes)."
@@ -66,6 +69,25 @@ public enum ClaudeSwapAccountReader {
                 actual: parsed.toAccountNumber)
         }
         return parsed
+    }
+
+    /// Saves Claude Code's currently authenticated account in claude-swap.
+    ///
+    /// Authentication remains owned by Claude Code. CodexBar passes only the
+    /// user-selected display alias to the fixed `cswap add` command.
+    public static func addCurrentAccount(
+        executablePath: String,
+        alias: String) async throws
+    {
+        let trimmedAlias = alias.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedAlias.isEmpty else {
+            throw ClaudeSwapAccountReaderError.accountAliasNotConfigured
+        }
+        _ = try await self.runCredentialTransaction(
+            executablePath: executablePath,
+            arguments: ["add", "--alias", trimmedAlias],
+            acceptsNonZeroExit: false,
+            label: "claude-swap add")
     }
 
     /// Best-effort version probe (`cswap --version` prints `cswap <version>`).

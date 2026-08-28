@@ -126,6 +126,8 @@ struct MenuContent: View {
             self.actions.openChangelog()
         case .addCodexAccount:
             self.actions.addCodexAccount()
+        case let .addManagedProviderAccount(provider):
+            self.actions.switchAccount(provider)
         case .requestCodexSystemPromotion:
             return
         case let .addProviderAccount(provider):

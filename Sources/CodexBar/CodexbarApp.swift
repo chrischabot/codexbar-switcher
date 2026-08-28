@@ -437,6 +437,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             runProviderLoginFlow: { [weak self] provider in
                 guard let self else { return }
                 await self.runProviderLoginFlow(provider)
+            },
+            runClaudeSwapAddFlow: { [weak self] in
+                guard let self else { return }
+                await self.runClaudeSwapAddFlow()
             })
     }
 
@@ -533,6 +537,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.ensureStatusController()
         guard let statusController else { return }
         await statusController.runLoginFlowFromSettings(provider: provider)
+    }
+
+    func runClaudeSwapAddFlow() async {
+        self.ensureStatusController()
+        guard let statusController else { return }
+        await statusController.runClaudeSwapAddFlowFromSettings()
     }
 
     func openSettings(pane: SettingsPane?) {
